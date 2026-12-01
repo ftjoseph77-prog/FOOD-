@@ -1,0 +1,58 @@
+<!DOCTYPE html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>QR attendance · Teacher</title><link rel="stylesheet" href="style.css"></head><body>
+<header><h1>QR attendance (teacher)</h1><p>A J Institute of Engineering and Technology, Mangaluru</p></header>
+<nav><a href="index.html">Route map</a><a href="attendance.html">Attendance</a><a href="faculty.html">Faculty</a><a href="campus.html">Campus</a></nav>
+<main>
+<section class="card" id="setup"><h2>Start a class</h2>
+<label for="date">Date</label><input type="date" id="date">
+<label for="sub">Subject</label><select id="sub"></select>
+<button id="start" type="button">Show QR</button></section>
+<section class="card" id="live" hidden><h2 id="title"></h2>
+<p class="muted">Students scan this QR with their phone camera. It changes every <span id="qrEvery"></span>, so a photo of it will not work.</p>
+<div id="qr" style="display:flex;justify-content:center;padding:12px;background:#fff"></div>
+<p><b id="count">0</b> present</p><div id="list"></div>
+<button id="end" type="button">End class &amp; save attendance</button><p id="msg" role="status"></p></section>
+</main>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/qrcodejs/1.0.0/qrcode.min.js"></script>
+<script src="data.js"></script><script src="qr-config.js"></script>
+<script>
+SUBJECTS.forEach(s => sub.add(new Option(s)));
+date.value = new Date().toLocaleDateString("en-CA");
+// QR CHANGE TIME: 30 seconds. Change this number to any value (in seconds).
+const QR_SECONDS = 30;
+qrEvery.textContent = QR_SECONDS >= 60
+  ? Math.floor(QR_SECONDS / 60) + " minutes" + (QR_SECONDS % 60 ? " " + QR_SECONDS % 60 + " seconds" : "")
+  : QR_SECONDS + " seconds";
+const rnd = () => Math.random().toString(36).slice(2, 10);
+let sid, cur, qr, timers = [];
+const link = () => new URL("mark.html", location.href).href + "?s=" + sid + "&t=" + cur;
+async function rotate() {
+  const prev = cur; cur = rnd();
+  await DB.put("sessions/" + sid + "/tok", { cur, prev: prev || "" });
+  qr.clear(); qr.makeCode(link());
+}
+async function refresh() {
+  const p = (await DB.get("sessions/" + sid + "/present")) || {};
+  const ids = Object.keys(p);
+  count.textContent = ids.length;
+  list.innerHTML = STUDENTS.filter(([u]) => p[u]).map(([u, n]) => `<div>${n} <small>${u}</small></div>`).join("");
+}
+start.onclick = async () => {
+  sid = rnd(); setup.hidden = true; live.hidden = false;
+  title.textContent = sub.value + " · " + date.value;
+  qr = new QRCode(document.getElementById("qr"), { width: 240, height: 240, text: "x" });
+  await rotate(); await refresh();
+  timers = [setInterval(rotate, QR_SECONDS * 1000), setInterval(refresh, 3000)];
+};
+end.onclick = async () => {
+  timers.forEach(clearInterval);
+  await DB.put("sessions/" + sid + "/tok", { cur: "closed", prev: "" });
+  const p = (await DB.get("sessions/" + sid + "/present")) || {};
+  let all = {}; try { all = JSON.parse(localStorage.getItem("ajiet-att")) || {}; } catch (e) {}
+  all[date.value + "|" + sub.value] = Object.fromEntries(STUDENTS.map(([u]) => [u, p[u] ? "P" : "A"]));
+  localStorage.setItem("ajiet-att", JSON.stringify(all));
+  msg.textContent = "Saved. " + Object.keys(p).length + " present, rest marked absent. See the Attendance page.";
+  end.disabled = true;
+};
+</script></body></html>
