@@ -1,0 +1,65 @@
+<!DOCTYPE html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Mark attendance · AJIET</title><link rel="stylesheet" href="style.css"></head><body>
+<header><h1>Mark attendance</h1><p>A J Institute of Engineering and Technology, Mangaluru</p></header>
+<nav><a href="index.html">Route map</a><a href="attendance.html">Attendance</a><a href="faculty.html">Faculty</a><a href="campus.html">Campus</a></nav>
+<main><section class="card">
+<label for="usn">Select your name</label><select id="usn"></select>
+<label for="pw">Your password</label><input type="password" id="pw" autocomplete="off" placeholder="At least 6 characters">
+<div id="cbox" hidden><label for="pw2">First time: type the password again to create it</label><input type="password" id="pw2" autocomplete="off"></div>
+<button id="present" type="button">Present</button><p id="msg" role="status"></p></section></main>
+<script src="data.js"></script><script src="qr-config.js"></script>
+<script>
+STUDENTS.forEach(([u, n]) => usn.add(new Option(u + " - " + n, u)));
+const q = new URLSearchParams(location.search), s = q.get("s"), t = q.get("t");
+const flag = "marked:" + s;
+const hash = async (u, p) => [...new Uint8Array(await crypto.subtle.digest("SHA-256", new TextEncoder().encode(u + ":" + p)))].map(b => b.toString(16).padStart(2, "0")).join("");
+if (!s || !t) { msg.textContent = "Scan the teacher's QR code to open this page."; present.disabled = true; }
+else if (localStorage.getItem(flag)) { msg.textContent = "This phone has already marked attendance for this class."; present.disabled = true; }
+usn.onchange = () => { cbox.hidden = true; msg.textContent = ""; };
+const R = Math.PI / 180;
+const metres = (a, b, c, d) => {
+  const h = Math.sin((c - a) * R / 2) ** 2 + Math.cos(a * R) * Math.cos(c * R) * Math.sin((d - b) * R / 2) ** 2;
+  return 12742000 * Math.asin(Math.sqrt(h));
+};
+const getPos = () => new Promise((ok, no) => navigator.geolocation
+  ? navigator.geolocation.getCurrentPosition(ok, no, { enableHighAccuracy: true, timeout: 15000, maximumAge: 0 })
+  : no({ code: 0 }));
+// Readable place name for students who are outside the campus (best effort, skipped if it fails).
+async function addr(lat, lon) {
+  try {
+    const c = new AbortController(); setTimeout(() => c.abort(), 4000);
+    const r = await fetch("https://nominatim.openstreetmap.org/reverse?format=jsonv2&zoom=16&lat=" + lat + "&lon=" + lon, { signal: c.signal });
+    return String((await r.json()).display_name || "").split(",").slice(0, 3).join(",").trim().slice(0, 120);
+  } catch (e) { return ""; }
+}
+present.onclick = async () => {
+  if (pw.value.length < 6) { msg.textContent = "Password must be at least 6 characters."; return; }
+  present.disabled = true; msg.textContent = "Getting your location...";
+  let where;
+  try {
+    const g = (await getPos()).coords;
+    const dist = Math.round(metres(g.latitude, g.longitude, CAMPUS_CENTER.lat, CAMPUS_CENTER.lon)), on = dist <= CAMPUS_RADIUS;
+    where = { lat: +g.latitude.toFixed(5), lon: +g.longitude.toFixed(5), acc: Math.round(g.accuracy), on, dist, addr: on ? "" : await addr(g.latitude, g.longitude) };
+  } catch (e) {
+    msg.textContent = "Location is needed to mark attendance. Allow location for this page in your browser settings, switch on GPS, and try again.";
+    present.disabled = false; return;
+  }
+  msg.textContent = "Checking...";
+  try {
+    const tok = await DB.get("sessions/" + s + "/tok");
+    if (!tok) { msg.textContent = DB_URL ? "Class not found. Scan the teacher's QR again." : "Database not connected. Teacher must set DB_URL in qr-config.js."; present.disabled = false; return; }
+    if (tok.cur === "closed") { msg.textContent = "This class has ended."; return; }
+    if (t !== tok.cur && t !== tok.prev) { msg.textContent = "QR expired. Scan the teacher's QR again."; present.disabled = false; return; }
+    const h = await hash(usn.value, pw.value), saved = await DB.get("users/" + usn.value);
+    if (!saved) {
+      if (cbox.hidden) { cbox.hidden = false; msg.textContent = "No password yet for this name. Type it again below to create it."; present.disabled = false; return; }
+      if (pw2.value !== pw.value) { msg.textContent = "Passwords do not match."; present.disabled = false; return; }
+      await DB.put("users/" + usn.value, h);
+    } else if (saved !== h) { msg.textContent = "Wrong password."; present.disabled = false; return; }
+    await DB.put("sessions/" + s + "/present/" + usn.value, { t: new Date().toLocaleTimeString(), ...where });
+    localStorage.setItem(flag, usn.value);
+    msg.textContent = "You are marked PRESENT. ✓ " + (where.on ? "(On campus)" : "(Outside campus - your teacher can see this)");
+  } catch (e) { msg.textContent = "Network error. Try again."; present.disabled = false; }
+};
+</script></body></html>
