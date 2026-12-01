@@ -1,0 +1,38 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>AJIET Campus Navigator</title>
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<header>
+  <h1>AJIET Campus Navigator</h1>
+  <p>A J Institute of Engineering and Technology, Mangaluru</p>
+</header>
+<nav><a href="index.html">Route map</a><a href="attendance.html">Attendance</a><a href="faculty.html">Faculty</a><a href="campus.html">Campus</a></nav>
+<main>
+  <section class="card">
+    <div class="row">
+      <div><label for="from">From</label><select id="from"></select></div>
+      <div><label for="to">To</label><select id="to"></select></div>
+    </div>
+    <button id="go" type="button">Find route</button>
+    <button id="swap" class="alt" type="button">Swap</button>
+  </section>
+  <section class="card">
+    <h2>Floor distance model</h2>
+    <p class="muted">Demo setting: each floor-to-floor stair route is estimated as 15 metres.</p>
+    <div class="links floor-levels">
+      <span>Ground · 0 m</span><span>First · 15 m</span><span>Second · 30 m</span><span>Third · 45 m</span><span>Fourth · 60 m</span>
+    </div>
+  </section>
+  <section class="card"><svg id="map" role="img" aria-label="Campus map"></svg></section>
+  <section class="card" id="result" aria-live="polite"></section>
+  <p class="muted">Floor mapping demo: CSE is on the Third Floor and ECE is on the Second Floor. The 15 m per-floor value is an estimate, not a GPS altitude measurement.</p>
+</main>
+<script src="campus-map.js"></script>
+<script src="script.js"></script>
+</body>
+</html>
